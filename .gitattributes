@@ -1,5 +1,6 @@
 # Keep text files consistent across platforms.
 * text=auto
+LICENSE text eol=lf
 *.cjs text eol=lf
 *.js text eol=lf
 *.json text eol=lf

@@ -45,6 +45,10 @@ jobs:
           version=$(node -p "require('./package.json').version")
           test "$TAG" = "v$version"
           archive="dsh-prompt-for-me-$version.tgz"
+          # v1.0.0 was packed on Windows before LICENSE had a fixed checkout EOL.
+          if [[ "$TAG" == v1.0.0 ]]; then
+            node -e "const fs = require('node:fs'); fs.writeFileSync('LICENSE', fs.readFileSync('LICENSE', 'utf8').replace(/\r?\n/g, '\r\n'))"
+          fi
           npm pack --ignore-scripts
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/release.tgz" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$archive"
