@@ -98,6 +98,8 @@ npm run check
 
 `npm run check` 会重建生成文件、运行测试，并通过 `npm pack --dry-run` 检查安装包内容。
 
+发布时，先将 `npm pack` 生成的压缩包附到对应 `v<版本号>` 的 GitHub Release 草稿，再发布。**Verify release package** 会从标签重新构建并逐字节比对安装包。手动运行默认只做校验。可选的 npm 发布步骤要求注册表中的仓库地址匹配并已配置发布权限。
+
 ## 项目结构
 
 ```text

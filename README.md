@@ -98,6 +98,8 @@ npm run check
 
 `npm run check` rebuilds the generated files, runs the test suite, and checks the package contents with `npm pack --dry-run`.
 
+For a release, attach the archive from `npm pack` before publishing the matching `v<version>` tag on GitHub. **Verify release package** rebuilds the tag and compares the archive byte for byte. Manual runs verify by default. The optional npm publish step requires a matching registry repository and configured publishing rights.
+
 ## Project structure
 
 ```text
