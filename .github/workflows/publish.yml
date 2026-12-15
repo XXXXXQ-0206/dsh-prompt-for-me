@@ -1,4 +1,4 @@
-name: Publish to npm
+name: Verify release package
 
 on:
   release:
@@ -6,30 +6,76 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Git tag to publish
+        description: Published release tag (for example v1.0.0)
+        type: string
         required: true
+      publish:
+        description: Also publish the verified archive to npm
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  id-token: write
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.archive.outputs.digest }}
+      filename: ${{ steps.archive.outputs.filename }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify package
+        run: npm run check
+      - name: Compare the release asset with a fresh build
+        id: archive
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$TAG" = "v$version"
+          archive="dsh-prompt-for-me-$version.tgz"
+          npm pack --ignore-scripts
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/release.tgz" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$archive"
+          cmp "$archive" "$RUNNER_TEMP/release.tgz"
+          echo "filename=$archive" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - name: Use an OIDC-capable npm CLI
-        run: npm install --global npm@11.5.1
-      - name: Install dependencies
-        run: npm ci
-      - name: Verify package
-        run: npm run check
-      - name: Publish package
-        run: npm publish --access public
+      - name: Publish only for a matching npm project
+        env:
+          ARCHIVE: ${{ needs.verify.outputs.filename }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+        run: |
+          repository=$(npm view dsh-prompt-for-me repository.url)
+          if [[ "$repository" != "git+https://github.com/$GITHUB_REPOSITORY.git" ]]; then
+            echo "::error::The npm package points to another repository."
+            exit 1
+          fi
+          curl --fail --location --retry 3 --output "$ARCHIVE" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ARCHIVE"
+          echo "$DIGEST  $ARCHIVE" | sha256sum --check
+          npm publish "$ARCHIVE" --ignore-scripts --access public
